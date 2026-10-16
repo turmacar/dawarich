@@ -4,7 +4,9 @@ module Admin
   module SettingsHelper
     GEOCODING_SECTIONS = %w[photon geoapify nominatim locationiq rate_limit].freeze
     PROVIDER_SECTIONS = %w[photon geoapify nominatim locationiq].freeze
-    SECTION_ICONS = { 'rate_limit' => 'clock', 'points' => 'map-pin', 'imports' => 'file-up' }.freeze
+    SECTION_ICONS = {
+      'rate_limit' => 'clock', 'points' => 'map-pin', 'imports' => 'file-up', 'backups' => 'save'
+    }.freeze
 
     CHIBIGEO_KEY_URL = 'https://chibigeo.com/docs/guides/dawarich-self-hosted-geocoding?utm_source=dawarich&utm_medium=app&utm_campaign=geocoding_settings'
 
@@ -22,6 +24,7 @@ module Admin
       case section
       when 'rate_limit' then t('admin.settings.show.geocoding.rate_limit')
       when 'imports' then t('admin.settings.show.imports.title')
+      when 'backups' then t('admin.settings.show.backups.title')
       else t('admin.settings.show.points.title')
       end
     end
@@ -69,6 +72,10 @@ module Admin
       when :store_geodata then t('admin.settings.show.fields.store_geodata_hint')
       when :import_max_file_size_mb then t('admin.settings.show.fields.import_max_file_size_mb_hint')
       when :kml_max_file_size_mb then t('admin.settings.show.fields.kml_max_file_size_mb_hint')
+      when :backup_export_frequency then t('admin.settings.show.fields.backup_export_frequency_hint')
+      when :backup_export_path then t('admin.settings.show.fields.backup_export_path_hint')
+      when :backup_export_retention then t('admin.settings.show.fields.backup_export_retention_hint')
+      when :backup_database_dump then t('admin.settings.show.fields.backup_database_dump_hint')
       else
         t('admin.settings.show.fields.api_key_keep_hint') if secret_kept?(setting)
       end
