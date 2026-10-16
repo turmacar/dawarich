@@ -73,6 +73,7 @@ module Admin
       when :import_max_file_size_mb then t('admin.settings.show.fields.import_max_file_size_mb_hint')
       when :kml_max_file_size_mb then t('admin.settings.show.fields.kml_max_file_size_mb_hint')
       when :backup_export_frequency then t('admin.settings.show.fields.backup_export_frequency_hint')
+      when :backup_export_time then t('admin.settings.show.fields.backup_export_time_hint')
       when :backup_export_path then t('admin.settings.show.fields.backup_export_path_hint')
       when :backup_export_retention then t('admin.settings.show.fields.backup_export_retention_hint')
       when :backup_database_dump then t('admin.settings.show.fields.backup_database_dump_hint')

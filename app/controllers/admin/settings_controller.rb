@@ -15,7 +15,8 @@ module Admin
       'rate_limit' => %i[reverse_geocoding_rps],
       'points' => %i[store_geodata],
       'imports' => %i[import_max_file_size_mb kml_max_file_size_mb],
-      'backups' => %i[backup_export_frequency backup_export_path backup_export_retention backup_database_dump]
+      'backups' => %i[backup_export_frequency backup_export_time backup_export_path backup_export_retention
+                      backup_database_dump]
     }.freeze
 
     before_action :authenticate_user!
