@@ -11,6 +11,9 @@ Sidekiq.configure_server do |config|
   # configures. Not Rails.logger.level: the Sentry broadcast lowers it to INFO.
   config.logger = Sidekiq::Logger.new($stdout, level: Rails.configuration.log_level)
 
+  require 'dawarich/maintenance_defer'
+  config.server_middleware { |chain| chain.add Dawarich::MaintenanceDefer }
+
   # The worker process caches instance settings independently of the web
   # process, so it needs its own subscriber to notice a change made in the UI.
   config.on(:startup) do
