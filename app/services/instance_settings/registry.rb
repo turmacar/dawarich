@@ -64,7 +64,14 @@ module InstanceSettings
       # to ~690 MiB with Oj, so 512 fits a 4 GiB worker. A KML DOM amplifies far
       # more, hence its lower bound.
       Definition.new(key: :import_max_file_size_mb, kind: :integer, default: 512, minimum: 1),
-      Definition.new(key: :kml_max_file_size_mb, kind: :integer, default: 64, minimum: 1)
+      Definition.new(key: :kml_max_file_size_mb, kind: :integer, default: 64, minimum: 1),
+      Definition.new(key: :backup_export_frequency, env_var: 'BACKUP_EXPORT_FREQUENCY', kind: :string,
+                     default: 'off'),
+      Definition.new(key: :backup_export_path, env_var: 'BACKUP_EXPORT_PATH', kind: :string),
+      Definition.new(key: :backup_export_retention, env_var: 'BACKUP_EXPORT_RETENTION', kind: :integer,
+                     default: 7),
+      Definition.new(key: :backup_database_dump, env_var: 'BACKUP_DATABASE_DUMP', kind: :boolean,
+                     default: false)
     ].index_by(&:key).freeze
 
     def self.keys
