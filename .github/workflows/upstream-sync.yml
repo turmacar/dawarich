@@ -1,0 +1,103 @@
+name: Upstream sync (fork)
+
+on:
+  schedule:
+    - cron: "41 6 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: upstream-sync
+
+env:
+  UPSTREAM: Freika/dawarich
+  BRANCH: master
+
+jobs:
+  sync:
+    if: github.repository == 'turmacar/dawarich'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      # SYNC_TOKEN: fine-grained PAT (Contents, Workflows, Pull requests write), so the PR triggers CI.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ env.BRANCH }}
+          fetch-depth: 0
+          token: ${{ secrets.SYNC_TOKEN }}
+
+      - name: Merge latest upstream release into a sync branch
+        id: merge
+        env:
+          GH_TOKEN: ${{ secrets.SYNC_TOKEN }}
+        run: |
+          TARGET=$(gh release view --repo "$UPSTREAM" --json tagName -q .tagName)
+          [[ "$TARGET" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "Unexpected tag: $TARGET"; exit 1; }
+          echo "target=$TARGET" >> "$GITHUB_OUTPUT"
+
+          git config user.name "upstream-sync[bot]"
+          git config user.email "upstream-sync@users.noreply.github.com"
+          git remote add upstream "https://github.com/$UPSTREAM.git"
+          git fetch --quiet upstream "refs/tags/$TARGET:refs/tags/$TARGET"
+
+          if git merge-base --is-ancestor "$TARGET" HEAD; then
+            echo "$BRANCH already contains $TARGET"
+            exit 0
+          fi
+
+          SYNC="upstream-sync/$TARGET"
+          echo "sync=$SYNC" >> "$GITHUB_OUTPUT"
+          # An existing sync branch is reused so manual fixes on it are kept.
+          if ! git ls-remote --exit-code --heads origin "$SYNC" >/dev/null; then
+            git checkout -q -b "$SYNC"
+            if ! git merge --no-edit "$TARGET"; then
+              echo "reason=merge conflict" >> "$GITHUB_OUTPUT"
+              git diff --name-only --diff-filter=U
+              exit 1
+            fi
+            git push origin "$SYNC"
+          fi
+
+          if [ -z "$(gh pr list --repo "$GITHUB_REPOSITORY" --head "$SYNC" --json number -q '.[].number')" ]; then
+            gh pr create --repo "$GITHUB_REPOSITORY" --base "$BRANCH" --head "$SYNC" \
+              --title "Upstream sync: $TARGET" --body "Merges $UPSTREAM@$TARGET. Fast-forwarded once all checks pass."
+          fi
+
+      - name: Wait for checks, then fast-forward
+        if: steps.merge.outputs.sync != ''
+        env:
+          GH_TOKEN: ${{ secrets.SYNC_TOKEN }}
+          SYNC: ${{ steps.merge.outputs.sync }}
+        run: |
+          git fetch --quiet origin "$SYNC"
+          SHA=$(git rev-parse FETCH_HEAD)
+
+          for _ in $(seq 20); do
+            [ -n "$(gh run list --repo "$GITHUB_REPOSITORY" --commit "$SHA" --workflow ci.yml --json databaseId -q '.[].databaseId')" ] && break
+            sleep 15
+          done
+          sleep 60
+          gh pr checks "$SYNC" --repo "$GITHUB_REPOSITORY" --watch --interval 60
+
+          CI=$(gh run list --repo "$GITHUB_REPOSITORY" --commit "$SHA" --workflow ci.yml --event pull_request \
+            --json conclusion -q '.[0].conclusion')
+          [ "$CI" = "success" ] || { echo "CI conclusion: $CI"; exit 1; }
+
+          # Not forced: fails if the branch moved since the merge was tested.
+          git push origin "$SHA:refs/heads/$BRANCH"
+          git push origin --delete "$SYNC"
+
+      - name: Open issue on failure
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TARGET: ${{ steps.merge.outputs.target }}
+          REASON: ${{ steps.merge.outputs.reason || 'checks or push failed' }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          TITLE="Upstream sync failed: ${TARGET:-unknown}"
+          if [ -n "$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --search "\"$TITLE\" in:title" --json number -q '.[].number')" ]; then exit 0; fi
+          gh issue create --repo "$GITHUB_REPOSITORY" --title "$TITLE" --body "Reason: $REASON. $BRANCH was not changed. Run: $RUN_URL"
