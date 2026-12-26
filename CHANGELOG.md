@@ -4,6 +4,66 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](http://keepachangelog.com/)
 and this project adheres to [Semantic Versioning](http://semver.org/).
 
+## [1.26.4] - 2026-12-25, Berlin
+
+### Fixed
+
+- A short stop during a walk could cut off the path to and from the stop. Dawarich now keeps both parts of the walk together when GPS points show that the pause was shorter than the minimum visit duration (#4003).
+
+### Upgrade notes
+
+- No database migrations or new settings are required when upgrading from 1.26.3. The fix applies to newly generated tracks. Existing tracks stay unchanged until you recalculate them.
+- To rebuild older walks, go to **Settings → Data processing**, select **Tracks only** and the affected year, then choose **Recalculate tracks & stats**. **This replaces all tracks in the selected year and removes their share links and manual edits.** Your original GPS points are preserved.
+
+## [1.26.3] - 2026-12-25, Berlin
+
+### Fixed
+
+- Walking tracks now keep loops at the start or end of a recording, even when the whole walk fits inside the visit radius. A brief pause or a missed GPS update is less likely to split the walk (#4003, #4034).
+
+### Security
+
+- Updated the test suite to SimpleCov 1.3.3 to address three security advisories. This change does not affect production dependencies.
+
+### Upgrade notes
+
+- No database migrations or new settings are required when upgrading from 1.26.2. The fix applies to newly generated tracks. Existing tracks stay unchanged until you recalculate them.
+- To rebuild older walks, go to **Settings → Data processing**, select **Tracks only** and the affected year, then choose **Recalculate tracks & stats**. **This replaces all tracks in the selected year and removes their share links and manual edits.** Your original GPS points are preserved.
+
+## [1.26.2] - 2026-12-25, Berlin
+
+### ⚠️ Upgrade notes
+
+- Back up PostgreSQL and uploads. Run both migrations before restarting workers. They add map matching fields to tracks and build a partial spatial index concurrently. No new environment variables are required.
+- Map matching is off by default. When enabled, workers send coordinates (including points inside privacy zones), timestamps, GPS accuracy and travel mode to the configured Atlas, ChibiGeo or Valhalla service. Custom Sidekiq deployments must consume the `map_matching` queue.
+- To reuse Atlas or ChibiGeo for address lookups, opt in under Photon or set `GEOCODING_USE_MAP_MATCHING=true`. This can send historical and imported coordinates for reverse geocoding independently of the matching budget. Configure a local geocoder for local-only lookups. Without one, place searches can use public Nominatim.
+
+### Added
+
+- Compare a recorded track with a route matched to roads and paths. Recorded points and distances stay unchanged. Use `geometry=compare&mask_privacy_zones=true` to apply privacy zones to both paths in the tracks API (#3680).
+- Only new live GPS points trigger automatic matching. Tracks must fall entirely within the last six hours and contain no imported points. Matching waits five minutes after the latest point.
+- Use **Match past tracks** with a request limit for older tracks, imports and restored routes. Rebuilding history, rechecking GPS noise and editing tracks or transport modes do not send routes to a matching provider. A new scan can retry requests left pending for over an hour.
+- Configure Atlas or ChibiGeo once for map matching and reverse geocoding. Instance settings shows which connection is shared and warns before a change would leave a service without its required connection.
+
+### Changed
+
+- The Timeline shows a hollow dot for suggested visits and a solid dot for confirmed visits (#4166).
+- Select a visit date on a place to open that day on the map (#4163).
+- On Dawarich Cloud, the account deletion email opens a confirmation page. Deletion requires a button press, so an email scanner following the link cannot delete the account.
+
+### Fixed
+
+- On self-hosted instances, the Wrapped sticker links to your public annual digest. The sharing panel shows when the link is active and lets you revoke or replace it. Guests can sign in to the same instance from the public digest (#4169).
+- Flight tracks stay connected over the poles when you zoom in on the globe (#3261).
+- Visit detection retries the day affected by a persistent database deadlock without rerunning the rest of the import (#4161).
+- Continuous walks in a small area stay in one track when the recorder omits speed but the positions show a steady walking pace (#4003).
+- The trip map keeps pauses inside a recorded track even when another device or imported photos are present. It still breaks the line where device selection removed points (#4026).
+- You can save other instance settings even when map matching is missing a server URL or API key. Queued tracks keep their selected destination, and interrupted uploads no longer leave tracks pending.
+
+### Security
+
+- Updated rubyzip to 3.9.0 to enforce entry size limits when reading ZIP archives. Updated Bootsnap to 1.27.1 and RDoc to 8.2.0 to address dependency advisories.
+
 ## [1.26.1] - 2026-12-21, Berlin
 
 ### ⚠️ Upgrade notes

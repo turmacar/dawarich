@@ -4,12 +4,13 @@ require 'rails_helper'
 
 RSpec.describe InstanceSettings::Registry do
   describe '.keys' do
-    it 'declares the geocoding keys, the import limits and the backup keys' do
+    it 'declares the supported instance settings' do
       expect(described_class.keys).to contain_exactly(
-        :photon_api_host, :photon_api_key, :photon_api_use_https, :photon_api_language,
+        :geocoding_use_map_matching, :photon_api_host, :photon_api_key, :photon_api_use_https, :photon_api_language,
         :nominatim_api_host, :nominatim_api_key, :nominatim_api_use_https,
         :geoapify_api_key, :locationiq_api_key,
         :reverse_geocoding_rps, :store_geodata,
+        :atlas_url, :valhalla_url, :map_matching_provider, :map_matching_api_key, :map_matching_enabled,
         :import_max_file_size_mb, :kml_max_file_size_mb,
         :backup_export_frequency, :backup_export_time, :backup_export_path,
         :backup_export_retention, :backup_database_dump
@@ -26,6 +27,8 @@ RSpec.describe InstanceSettings::Registry do
       expect(described_class.fetch(:photon_api_host).env_var).to eq('PHOTON_API_HOST')
       expect(described_class.fetch(:store_geodata).env_var).to eq('STORE_GEODATA')
       expect(described_class.fetch(:reverse_geocoding_rps).env_var).to eq('REVERSE_GEOCODING_RPS')
+      expect(described_class.fetch(:atlas_url).env_var).to eq('ATLAS_URL')
+      expect(described_class.fetch(:map_matching_enabled).env_var).to eq('MAP_MATCHING_ENABLED')
     end
 
     it 'leaves the import limits to the admin page, with no variable to pin them' do
@@ -40,6 +43,7 @@ RSpec.describe InstanceSettings::Registry do
       expect(described_class.fetch(:store_geodata).default).to be(true)
       expect(described_class.fetch(:photon_api_use_https).default).to be(false)
       expect(described_class.fetch(:nominatim_api_use_https).default).to be(true)
+      expect(described_class.fetch(:map_matching_enabled).default).to be(false)
     end
 
     it 'defaults the Photon language to English, the language the geocoder gem always sent' do

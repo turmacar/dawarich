@@ -8,12 +8,14 @@ module Admin
     include FlashStreamable
 
     SECTIONS = {
-      'photon' => %i[photon_api_host photon_api_key photon_api_use_https photon_api_language],
+      'photon' => %i[geocoding_use_map_matching photon_api_host photon_api_key photon_api_use_https
+                     photon_api_language],
       'geoapify' => %i[geoapify_api_key],
       'nominatim' => %i[nominatim_api_host nominatim_api_key nominatim_api_use_https],
       'locationiq' => %i[locationiq_api_key],
       'rate_limit' => %i[reverse_geocoding_rps],
       'points' => %i[store_geodata],
+      'map_matching' => InstanceSettings::MapMatchingInput::KEYS,
       'imports' => %i[import_max_file_size_mb kml_max_file_size_mb],
       'backups' => %i[backup_export_frequency backup_export_time backup_export_path backup_export_retention
                       backup_database_dump]
@@ -24,7 +26,9 @@ module Admin
     before_action :ensure_admin!
 
     def show
-      @settings = InstanceSettings::Registry.keys.index_with { |key| InstanceSettings::Resolver.get(key) }
+      settings = InstanceSettings::Resolver.integrations
+      @settings = InstanceSettings::Registry.keys.index_with { |key| settings.for_form(key) }
+      @automatic_provider = settings.automatic_provider
       @unreadable_keys = unreadable_secret_keys
       @geocoding = Geocoding::Config.resolved_config
       @legacy_user_geocoding = ServiceSetting.service_geocoding.where(active: true).exists?
@@ -34,10 +38,8 @@ module Admin
 
     def update
       back = admin_settings_path(section: params[:section].presence_in(SECTIONS.keys))
-      geocoding_input = InstanceSettings::GeocodingInput.new(submitted_values)
-      input = InstanceSettings::BackupInput.new(geocoding_input.values)
-      errors = geocoding_input.errors + input.errors
-      return redirect_to back, alert: errors.join(' '), status: :see_other if errors.any?
+      input = InstanceSettings::AdminInput.new(submitted_values)
+      return redirect_to back, alert: input.errors.join(' '), status: :see_other unless input.valid?
 
       refused = apply_settings(input.values)
 
@@ -123,6 +125,31 @@ module Admin
       backups_response(:alert, t('admin.settings.run_backup.unavailable', reason: e.message))
     end
 
+    def test_map_matching
+      type, message = MapMatching::Atlas::ConnectionTest.call
+
+      respond_to do |format|
+        format.turbo_stream { render turbo_stream: stream_flash(type == :notice ? :notice : :error, message) }
+        format.html do
+          redirect_to admin_settings_path(section: 'map_matching'), type => message, status: :see_other
+        end
+      end
+    end
+
+    def backfill_map_matching
+      limit = Integer(params[:request_limit].to_s, 10, exception: false)
+      user = User.find_by(id: Integer(params[:user_id].to_s, 10, exception: false))
+      provider = MapMatching::Provider
+      back = admin_settings_path(section: 'map_matching')
+      unless user && limit&.between?(1, Tracks::MapMatchingBackfillJob::MAX_REQUESTS) &&
+             provider.enabled? && provider.destination == params[:provider] && provider.processing_allowed?(user)
+        return redirect_to back, alert: t('.invalid'), status: :see_other
+      end
+
+      Tracks::MapMatchingBackfillJob.perform_later(user.id, params[:provider], limit)
+      redirect_to back, notice: t('.queued', limit:), status: :see_other
+    end
+
     private
 
     def backups_response(type, message)
@@ -171,18 +198,20 @@ module Admin
         # "unchanged", and clearing one is an explicit checkbox.
         next if definition.secret? && raw.to_s.strip.empty? && !clearing?(definition)
 
-        values[definition.key] = definition.coerce(raw)
+        values[definition.key] = if definition.key == :map_matching_provider && raw == 'auto'
+                                   nil
+                                 else
+                                   definition.coerce(raw)
+                                 end
       end
     end
 
     # Returns the variables that refused a write, so the operator is told which
     # ones to remove from the environment rather than left wondering.
     def apply_settings(values)
-      values.each_with_object([]) do |(key, value), refused|
-        InstanceSettings::Resolver.set(key, value)
-      rescue InstanceSettings::Resolver::PinnedSettingError
-        refused << InstanceSettings::Registry.fetch(key).env_var
-      end
+      pinned, writable = values.partition { |key, _| InstanceSettings::Resolver.pinned?(key) }
+      InstanceSettings::Resolver.set_many(writable.to_h) if writable.any?
+      pinned.map { |key, _| InstanceSettings::Registry.fetch(key).env_var }
     end
 
     def clearing?(definition)
